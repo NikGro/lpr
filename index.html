@@ -6,7 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Fuhrpark-Scanner" />
-  <title>Fuhrpark-Scanner | Drive-By Loop & Plausibilitäts-ANPR</title>
+  <title>Fuhrpark-Scanner | Ringpuffer Drive-By ANPR</title>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
@@ -33,7 +33,10 @@
       --safe-bottom: env(safe-area-inset-bottom, 0px);
     }
 
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
 
     body {
       margin: 0;
@@ -61,7 +64,14 @@
       align-items: center;
     }
 
-    .app-title { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; }
+    .app-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.1rem;
+      letter-spacing: -0.01em;
+    }
 
     .cam-indicator {
       display: inline-flex;
@@ -88,9 +98,22 @@
       color: #ff7b72;
     }
 
-    .pulse-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
-    .cam-indicator.active .pulse-dot { background: #3fb950; box-shadow: 0 0 0 0 rgba(63, 185, 80, 0.7); animation: pulse 1.6s infinite; }
-    .cam-indicator.error .pulse-dot { background: var(--status-red); }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .cam-indicator.active .pulse-dot {
+      background: #3fb950;
+      box-shadow: 0 0 0 0 rgba(63, 185, 80, 0.7);
+      animation: pulse 1.6s infinite;
+    }
+
+    .cam-indicator.error .pulse-dot {
+      background: var(--status-red);
+    }
 
     @keyframes pulse {
       0% { box-shadow: 0 0 0 0 rgba(63, 185, 80, 0.7); }
@@ -98,9 +121,18 @@
       100% { box-shadow: 0 0 0 0 rgba(63, 185, 80, 0); }
     }
 
-    main { max-width: 760px; margin: 0 auto; padding: 14px 14px 24px; }
-    .view-section { display: none; }
-    .view-section.active { display: block; }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 14px 14px 24px;
+    }
+
+    .view-section {
+      display: none;
+    }
+    .view-section.active {
+      display: block;
+    }
 
     .card {
       background: var(--bg-card);
@@ -110,8 +142,20 @@
       margin-bottom: 14px;
     }
 
-    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
-    .card-title { font-size: 1rem; font-weight: 700; margin: 0; color: var(--text-primary); }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 1rem;
+      font-weight: 700;
+      margin: 0;
+      color: var(--text-primary);
+    }
 
     .camera-wrapper {
       position: relative;
@@ -130,7 +174,12 @@
       box-shadow: 0 0 0 3px rgba(63, 185, 80, 0.35);
     }
 
-    video#cameraFeed { width: 100%; height: 100%; object-fit: cover; display: block; }
+    video#cameraFeed {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
 
     canvas#detectionOverlay {
       position: absolute;
@@ -175,7 +224,9 @@
       white-space: nowrap;
     }
 
-    .live-toast-pill.show { opacity: 1; }
+    .live-toast-pill.show {
+      opacity: 1;
+    }
 
     .camera-placeholder {
       position: absolute;
@@ -192,11 +243,13 @@
       z-index: 5;
     }
 
-    .camera-placeholder.hidden { display: none; }
+    .camera-placeholder.hidden {
+      display: none;
+    }
 
     .pipeline-debug {
       display: grid;
-      grid-template-columns: 1fr 1.2fr;
+      grid-template-columns: 1fr 1fr;
       gap: 10px;
       background: var(--bg-secondary);
       border: 1px solid var(--border-color);
@@ -206,8 +259,18 @@
       align-items: center;
     }
 
-    .pipeline-canvas-box { display: flex; flex-direction: column; gap: 4px; }
-    .pipeline-canvas-box span { font-size: 0.7rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+    .pipeline-canvas-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .pipeline-canvas-box span {
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
 
     canvas#processedPreview {
       width: 100%;
@@ -218,10 +281,23 @@
       object-fit: contain;
     }
 
-    .pipeline-telemetry { font-size: 0.76rem; color: var(--text-secondary); display: flex; flex-direction: column; gap: 2px; }
-    .pipeline-telemetry strong { color: var(--text-primary); }
+    .pipeline-telemetry {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
 
-    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .pipeline-telemetry strong {
+      color: var(--text-primary);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
 
     button, .btn {
       appearance: none;
@@ -241,15 +317,47 @@
       background: var(--bg-elevated);
     }
 
-    button:active { transform: scale(0.98); }
-    button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    button:active {
+      transform: scale(0.98);
+    }
 
-    .btn-primary { background: var(--accent-blue); color: #fff; }
-    .btn-primary:hover:not(:disabled) { background: var(--accent-blue-hover); }
-    .btn-success { background: var(--status-green); color: #fff; }
-    .btn-danger { background: var(--status-red); color: #fff; }
-    .btn-outline { background: transparent; border: 1px solid var(--border-color); color: var(--text-primary); }
-    .btn-sm { padding: 8px 12px; font-size: 0.82rem; min-height: 36px; border-radius: var(--radius-sm); }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-primary {
+      background: var(--accent-blue);
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-blue-hover);
+    }
+
+    .btn-success {
+      background: var(--status-green);
+      color: #fff;
+    }
+
+    .btn-danger {
+      background: var(--status-red);
+      color: #fff;
+    }
+
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border-color);
+      color: var(--text-primary);
+    }
+
+    .btn-sm {
+      padding: 8px 12px;
+      font-size: 0.82rem;
+      min-height: 36px;
+      border-radius: var(--radius-sm);
+    }
 
     input, select, textarea {
       width: 100%;
@@ -262,9 +370,22 @@
       font-family: inherit;
     }
 
-    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent-blue); }
-    label { display: block; font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px; }
-    .form-group { margin-bottom: 12px; }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent-blue);
+    }
+
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
 
     .plate-badge {
       display: inline-flex;
@@ -296,28 +417,129 @@
       align-self: stretch;
     }
 
-    .plate-eu-stars { color: #ffcc00; font-size: 0.5rem; margin-bottom: 2px; }
-    .plate-text { padding: 3px 9px; }
+    .plate-eu-stars {
+      color: #ffcc00;
+      font-size: 0.5rem;
+      margin-bottom: 2px;
+    }
 
-    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; }
-    .badge-fleet { background: var(--status-green-bg); color: #56d364; border: 1px solid rgba(46, 160, 67, 0.35); }
-    .badge-unknown { background: var(--status-amber-bg); color: #e3b341; border: 1px solid rgba(210, 153, 34, 0.35); }
-    .badge-missing { background: var(--status-red-bg); color: #ff7b72; border: 1px solid rgba(248, 81, 73, 0.35); }
+    .plate-text {
+      padding: 3px 9px;
+    }
 
-    .stats-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
-    .stat-box { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px; }
-    .stat-value { font-size: 1.55rem; font-weight: 800; line-height: 1.15; margin-bottom: 4px; }
-    .stat-label { font-size: 0.78rem; color: var(--text-secondary); }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
 
-    .entry-list { display: flex; flex-direction: column; gap: 10px; }
-    .entry-item { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .entry-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .entry-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.8rem; color: var(--text-secondary); }
-    .entry-sub { font-size: 0.84rem; color: var(--text-primary); font-weight: 500; }
+    .badge-fleet {
+      background: var(--status-green-bg);
+      color: #56d364;
+      border: 1px solid rgba(46, 160, 67, 0.35);
+    }
 
-    .banner { padding: 12px 14px; border-radius: var(--radius-md); font-size: 0.84rem; margin-bottom: 12px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); }
-    .banner-error { background: var(--status-red-bg); border-color: rgba(248, 81, 73, 0.45); color: #ffa198; }
-    .banner-info { background: rgba(47, 129, 247, 0.14); border-color: rgba(47, 129, 247, 0.4); color: #a5d6ff; }
+    .badge-unknown {
+      background: var(--status-amber-bg);
+      color: #e3b341;
+      border: 1px solid rgba(210, 153, 34, 0.35);
+    }
+
+    .badge-missing {
+      background: var(--status-red-bg);
+      color: #ff7b72;
+      border: 1px solid rgba(248, 81, 73, 0.35);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .stat-box {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 12px;
+    }
+
+    .stat-value {
+      font-size: 1.55rem;
+      font-weight: 800;
+      line-height: 1.15;
+      margin-bottom: 4px;
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .entry-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .entry-item {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .entry-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .entry-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .entry-sub {
+      font-size: 0.84rem;
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .banner {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      font-size: 0.84rem;
+      margin-bottom: 12px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-secondary);
+      color: var(--text-secondary);
+    }
+
+    .banner-error {
+      background: var(--status-red-bg);
+      border-color: rgba(248, 81, 73, 0.45);
+      color: #ffa198;
+    }
+
+    .banner-info {
+      background: rgba(47, 129, 247, 0.14);
+      border-color: rgba(47, 129, 247, 0.4);
+      color: #a5d6ff;
+    }
 
     nav.bottom-nav {
       position: fixed;
@@ -334,12 +556,39 @@
       padding-bottom: var(--safe-bottom);
     }
 
-    .nav-btn { background: transparent; border-radius: 0; padding: 8px 4px; min-height: 58px; flex-direction: column; gap: 4px; font-size: 0.68rem; font-weight: 600; color: var(--text-secondary); }
-    .nav-btn.active { color: var(--accent-blue); }
-    .nav-icon { font-size: 1.25rem; line-height: 1; }
+    .nav-btn {
+      background: transparent;
+      border-radius: 0;
+      padding: 8px 4px;
+      min-height: 58px;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
 
-    .empty-state { text-align: center; padding: 24px 12px; color: var(--text-muted); font-size: 0.88rem; }
-    .manual-test-bar { display: flex; gap: 8px; margin-top: 10px; }
+    .nav-btn.active {
+      color: var(--accent-blue);
+    }
+
+    .nav-icon {
+      font-size: 1.25rem;
+      line-height: 1;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 24px 12px;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+
+    .manual-test-bar {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
 
     .summary-box {
       background: var(--bg-primary);
@@ -349,4 +598,1789 @@
       font-family: "SF Mono", Menlo, monospace;
       font-size: 0.8rem;
       white-space: pre-wrap;
-      color: var(--
+      color: var(--text-primary);
+      max-height: 260px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="app-title">
+      <span>🚘 Fuhrpark-Scanner</span>
+    </div>
+    <div id="cameraStatusPill" class="cam-indicator">
+      <span class="pulse-dot"></span>
+      <span id="cameraStatusText">Kamera aus</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== 1. LIVE SCANNER VIEW ==================== -->
+    <section id="view-scanner" class="view-section active">
+      <div id="httpsWarningBanner" class="banner banner-error" style="display:none;">
+        <strong>HTTPS erforderlich:</strong> iOS Safari blockiert den Kamerazugriff über unverschlüsseltes HTTP (außer localhost). Bitte die Seite über HTTPS bereitstellen.
+      </div>
+
+      <div id="cameraErrorBanner" class="banner banner-error" style="display:none;"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Ringpuffer Drive-By Scanner</h2>
+          <span id="ocrEngineBadge" class="badge" style="background:var(--bg-elevated);color:var(--text-secondary);">OCR lädt…</span>
+        </div>
+
+        <div id="cameraWrapper" class="camera-wrapper">
+          <video id="cameraFeed" playsinline autoplay muted></video>
+          <canvas id="detectionOverlay"></canvas>
+          <div class="scan-hud-badge">🔄 Ringpuffer + Async-Worker</div>
+          <div id="liveToastPill" class="live-toast-pill"></div>
+          <div id="cameraPlaceholder" class="camera-placeholder">
+            <div style="font-size:2rem;">📷</div>
+            <strong>Kamera ist gestoppt</strong>
+            <span style="font-size:0.82rem;">Tippe auf „Scanner starten“. Schnipsel landen in einem Mini-Ringpuffer und werden asynchron im Hintergrund abgearbeitet & sofort verworfen.</span>
+          </div>
+        </div>
+
+        <div class="pipeline-debug">
+          <div class="pipeline-canvas-box">
+            <span>Aktiver Worker-Ausschnitt</span>
+            <canvas id="processedPreview" width="320" height="80"></canvas>
+          </div>
+          <div class="pipeline-telemetry">
+            <div>Worker: <strong id="pipelineStateText">Bereit</strong></div>
+            <div>Kandidat: <strong id="lastRawCandidate">–</strong></div>
+            <div>Ringpuffer: <strong id="pipelineStats">0 / 8 · verworfen: 0</strong></div>
+          </div>
+        </div>
+
+        <div class="form-group" id="cameraSelectGroup" style="display:none;">
+          <label for="cameraSelect">Kamera auswählen</label>
+          <select id="cameraSelect"></select>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnStartScan" class="btn-success">▶ Scanner starten</button>
+          <button id="btnStopScan" class="btn-danger" disabled>⏹ Stoppen</button>
+        </div>
+
+        <details style="margin-top:12px;">
+          <summary style="font-size:0.82rem;color:var(--text-secondary);cursor:pointer;font-weight:600;">Manuelle Kennzeichenerfassung / Testeingabe</summary>
+          <div class="manual-test-bar">
+            <input type="text" id="manualPlateInput" placeholder="z. B. HH-AB 1234" autocapitalize="characters" />
+            <button id="btnManualAdd" class="btn-primary btn-sm" style="white-space:nowrap;">Erfassen</button>
+          </div>
+        </details>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-value" id="quickFleetCount" style="color:#56d364;">0 / 0</div>
+          <div class="stat-label">Firmenfahrzeuge heute gesichtet</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-value" id="quickTotalDetections" style="color:var(--accent-blue);">0</div>
+          <div class="stat-label">Erfasste Fahrzeuge heute</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Zuletzt erkannte Kennzeichen</h2>
+          <button class="btn-outline btn-sm" onclick="switchView('logs')">Alle anzeigen</button>
+        </div>
+        <div id="recentDetectionsList" class="entry-list">
+          <div class="empty-state">Heute noch keine Kennzeichen erfasst.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. TAGESÜBERSICHT VIEW ==================== -->
+    <section id="view-daily" class="view-section">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Tagesübersicht (<span id="dailyDateLabel"></span>)</h2>
+          <button id="btnExportDailyCsv" class="btn-primary btn-sm">CSV Export</button>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-value" id="statFleetTotal">0</div>
+            <div class="stat-label">Hinterlegte Firmenfahrzeuge</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-value" id="statFleetSeen" style="color:#56d364;">0</div>
+            <div class="stat-label">Heute gesichtete Firmenfahrzeuge</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-value" id="statFleetMissing" style="color:#ff7b72;">0</div>
+            <div class="stat-label">Noch nicht gesichtete Firmenfahrzeuge</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-value" id="statUnknownToday" style="color:#e3b341;">0</div>
+            <div class="stat-label">Unbekannte Kennzeichen</div>
+          </div>
+        </div>
+
+        <div style="font-size:0.84rem;color:var(--text-secondary);">
+          Zeitpunkt der letzten Erkennung heute: <strong id="statLastSeenTime" style="color:var(--text-primary);">–</strong>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title" style="color:#ff7b72;">Noch nicht gesichtete Firmenfahrzeuge</h2>
+        </div>
+        <div class="banner" style="font-size:0.78rem;padding:8px 10px;">
+          Hinweis: „Nicht gesichtet“ bedeutet lediglich, dass heute noch keine automatische Erfassung am Kontrollpunkt stattgefunden hat.
+        </div>
+        <div id="dailyMissingList" class="entry-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title" style="color:#56d364;">Heute gesichtete Firmenfahrzeuge</h2>
+        </div>
+        <div id="dailySeenFleetList" class="entry-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title" style="color:#e3b341;">Unbekannte Kennzeichen heute</h2>
+        </div>
+        <div id="dailyUnknownList" class="entry-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Tagesabschluss-Zusammenfassung</h2>
+          <button id="btnCopySummary" class="btn-outline btn-sm">Kopieren</button>
+        </div>
+        <div id="dailySummaryText" class="summary-box"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. FIRMENFUHRPARK VIEW ==================== -->
+    <section id="view-fleet" class="view-section">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title" id="fleetFormTitle">Firmenfahrzeug hinzufügen</h2>
+        </div>
+        <form id="fleetForm">
+          <input type="hidden" id="fleetEditId" />
+          <div class="form-group">
+            <label for="fleetPlate">Kennzeichen *</label>
+            <input type="text" id="fleetPlate" placeholder="z. B. HH-FP 101" required autocapitalize="characters" />
+          </div>
+          <div class="form-group">
+            <label for="fleetName">Interne Fahrzeugbezeichnung *</label>
+            <input type="text" id="fleetName" placeholder="z. B. Sprinter Service 1 / Poolwagen Polo" required />
+          </div>
+          <div class="form-group">
+            <label for="fleetComment">Kommentar (optional)</label>
+            <input type="text" id="fleetComment" placeholder="z. B. Außendienst Nord, Anhängerkupplung" />
+          </div>
+          <div class="btn-row">
+            <button type="submit" class="btn-primary" id="btnSaveFleet">Fahrzeug speichern</button>
+            <button type="button" class="btn-outline" id="btnCancelEdit" style="display:none;">Abbrechen</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Hinterlegter Fuhrpark (<span id="fleetTotalBadge">0</span>)</h2>
+        </div>
+        <div id="fleetList" class="entry-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. ERFASSUNGSLISTE VIEW ==================== -->
+    <section id="view-logs" class="view-section">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Gesamte Erfassungsliste</h2>
+          <button id="btnExportAllCsv" class="btn-primary btn-sm">CSV Export</button>
+        </div>
+
+        <div class="form-group">
+          <input type="search" id="logSearchInput" placeholder="Kennzeichen oder Datum filtern…" />
+        </div>
+
+        <div id="allLogsList" class="entry-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. EINSTELLUNGEN & DATEN VIEW ==================== -->
+    <section id="view-settings" class="view-section">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Ringpuffer & Plausibilitäts-Einstellungen</h2>
+        </div>
+
+        <div class="form-group">
+          <label for="settingCooldownMinutes">Zeitabstand für neues Ereignis (Minuten)</label>
+          <input type="number" id="settingCooldownMinutes" min="1" max="1440" value="15" />
+        </div>
+
+        <div class="form-group">
+          <label for="settingCaptureIntervalMs">Ringpuffer-Aufnahmeintervall (ms)</label>
+          <select id="settingCaptureIntervalMs">
+            <option value="120" selected>120 ms (~8 FPS – schnelle Vorbeifahrt)</option>
+            <option value="200">200 ms (5 FPS – flüssig)</option>
+            <option value="350">350 ms (~3 FPS – schonend)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="settingMinConfidence">Mindest-OCR-Konfidenz (%)</label>
+          <input type="number" id="settingMinConfidence" min="45" max="95" value="62" />
+        </div>
+
+        <div class="form-group">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="settingFastFleetMatch" checked style="width:auto;" />
+            <span>Sofort-Erfassung bei Treffer im hinterlegten Fuhrpark (inkl. 1-Zeichen-Toleranz)</span>
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+            <input type="checkbox" id="settingEuMode" checked style="width:auto;" />
+            <span>Ausgewählte EU-Kennzeichenformate zusätzlich zu DE zulassen</span>
+          </label>
+        </div>
+
+        <button id="btnSaveSettings" class="btn-primary" style="width:100%;">Einstellungen speichern</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Datensicherung, Export & Import</h2>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <button id="btnExportAllCsv2" class="btn-outline">📄 Alle Sichtungen als CSV exportieren</button>
+          <button id="btnExportDailyCsv2" class="btn-outline">📊 Tagesübersicht als CSV exportieren</button>
+          <button id="btnExportJsonBackup" class="btn-primary">💾 Vollständiges Backup (JSON) exportieren</button>
+
+          <div style="border-top:1px solid var(--border-color);padding-top:10px;margin-top:4px;">
+            <label for="importJsonFile">JSON-Backup wiederherstellen (Fuhrpark & Sichtungen)</label>
+            <input type="file" id="importJsonFile" accept=".json,application/json" />
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Datenschutz & Datenlöschung</h2>
+        </div>
+        <div class="banner banner-info" style="font-size:0.8rem;">
+          <strong>Lokale Verarbeitung:</strong> Ringpuffer-Frames liegen nur kurzzeitig im RAM und werden nach der Analyse bzw. bei Ablauf sofort gelöscht. Kennzeichen und Fuhrparkdaten bleiben lokal in IndexedDB.
+        </div>
+
+        <div class="btn-row">
+          <button id="btnClearLogs" class="btn-outline" style="color:#ff7b72;border-color:rgba(248,81,73,0.4);">Sichtungen löschen</button>
+          <button id="btnClearAllData" class="btn-danger">Alle Daten löschen</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Hauptnavigation">
+    <button class="nav-btn active" data-target="scanner">
+      <span class="nav-icon">📷</span>
+      <span>Scanner</span>
+    </button>
+    <button class="nav-btn" data-target="daily">
+      <span class="nav-icon">📊</span>
+      <span>Tag</span>
+    </button>
+    <button class="nav-btn" data-target="fleet">
+      <span class="nav-icon">🚐</span>
+      <span>Fuhrpark</span>
+    </button>
+    <button class="nav-btn" data-target="logs">
+      <span class="nav-icon">📋</span>
+      <span>Liste</span>
+    </button>
+    <button class="nav-btn" data-target="settings">
+      <span class="nav-icon">⚙️</span>
+      <span>System</span>
+    </button>
+  </nav>
+
+  <canvas id="captureCanvas" style="display:none;"></canvas>
+  <canvas id="motionCanvas" style="display:none;"></canvas>
+
+  <script>
+    /**
+     * ============================================================================
+     * FUHRPARK-SCANNER v3 – RINGPUFFER + ASYNC-WORKER + PLAUSIBILITÄTS-FILTER
+     * ============================================================================
+     * - Ringpuffer (max. RING_CAPACITY = 8 Schnipsel, max. FRAME_TTL_MS = 2200 ms):
+     *   Der Capture-Loop schreibt kompakte, kontrastreiche Kandidaten-Crops in den
+     *   Ringpuffer. Ist er voll, wird der älteste Schnipsel verworfen.
+     * - Hintergrund-Worker (Async Consumer):
+     *   Arbeitet immer den aktuellsten Schnipsel aus dem Ringpuffer ab, veraltet
+     *   gewordene Schnipsel (> 2.2s) wirft er ohne OCR weg, und nach jeder OCR
+     *   wird der verarbeitete Frame sofort aus dem Speicher entfernt.
+     * - Strenge Plausibilitätsprüfung:
+     *   Filtert Rauschen, zu kurze/zu lange Zeichenketten, unplausible Ziffernfolgen
+     *   und ungültige Buchstaben-Kombinationen konsequent aus.
+     */
+
+    const DB_NAME = 'FuhrparkScannerDB';
+    const DB_VERSION = 1;
+    const SETTINGS_KEY = 'fuhrpark_scanner_settings_v3';
+
+    const RING_CAPACITY = 8;
+    const FRAME_TTL_MS = 2200;
+
+    const DEFAULT_SETTINGS = {
+      cooldownMinutes: 15,
+      captureIntervalMs: 120,
+      minConfidence: 62,
+      fastFleetMatch: true,
+      euMode: true
+    };
+
+    let settings = loadSettings();
+    let db = null;
+    let fleetCache = [];
+    let sightingsCache = [];
+
+    // Kamera & Ringpuffer-Worker State
+    let mediaStream = null;
+    let isScanning = false;
+    let shouldResumeOnVisible = false;
+    let captureTimerId = null;
+    let workerTimerId = null;
+    let ocrWorker = null;
+    let ocrReady = false;
+    let isWorkerBusy = false;
+    let toastTimeoutId = null;
+
+    // Ringpuffer-Speicher & Telemetrie
+    let ringBuffer = []; // [{ id, createdAt, region, canvas, score }]
+    let droppedFramesCount = 0;
+    let prevMotionGray = null;
+
+    // Kurzzeit-Stabilisierung für unbekannte Kennzeichen
+    const candidateBuffer = new Map();
+
+    const videoEl = document.getElementById('cameraFeed');
+    const overlayCanvas = document.getElementById('detectionOverlay');
+    const captureCanvas = document.getElementById('captureCanvas');
+    const motionCanvas = document.getElementById('motionCanvas');
+    const previewCanvas = document.getElementById('processedPreview');
+    const cameraWrapperEl = document.getElementById('cameraWrapper');
+
+    // ----------------------------------------------------------------------------
+    // 1. PERSISTENZ (SETTINGS & INDEXEDDB)
+    // ----------------------------------------------------------------------------
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_KEY);
+        if (!raw) return { ...DEFAULT_SETTINGS };
+        return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+      } catch (e) {
+        return { ...DEFAULT_SETTINGS };
+      }
+    }
+
+    function saveSettingsToStorage() {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    }
+
+    function initDatabase() {
+      return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+        request.onupgradeneeded = (event) => {
+          const database = event.target.result;
+          if (!database.objectStoreNames.contains('fleet')) {
+            const fleetStore = database.createObjectStore('fleet', { keyPath: 'id' });
+            fleetStore.createIndex('normalizedPlate', 'normalizedPlate', { unique: true });
+          }
+          if (!database.objectStoreNames.contains('sightings')) {
+            const sightStore = database.createObjectStore('sightings', { keyPath: 'id' });
+            sightStore.createIndex('date', 'date', { unique: false });
+            sightStore.createIndex('normalizedPlate', 'normalizedPlate', { unique: false });
+          }
+        };
+
+        request.onsuccess = (event) => {
+          db = event.target.result;
+          resolve(db);
+        };
+
+        request.onerror = (event) => reject(event.target.error);
+      });
+    }
+
+    function dbGetAll(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbPut(storeName, item) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).put(item);
+        req.onsuccess = () => resolve(item);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbDelete(storeName, id) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).delete(id);
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbClear(storeName) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).clear();
+        req.onsuccess = () => resolve();
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function refreshDataCaches() {
+      fleetCache = await dbGetAll('fleet');
+      sightingsCache = await dbGetAll('sightings');
+      sightingsCache.sort((a, b) => b.lastSeenTs - a.lastSeenTs);
+      renderAllViews();
+    }
+
+    // ----------------------------------------------------------------------------
+    // 2. STRENGE PLAUSIBILITÄTSPRÜFUNG & FUHRPARK-ABGLEICH
+    // ----------------------------------------------------------------------------
+    function normalizeRawPlate(input) {
+      if (!input) return '';
+      return input
+        .toUpperCase()
+        .replace(/[^A-ZÄÖÜ0-9\-\s]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    /**
+     * Prüft ein Kennzeichen streng auf formale und inhaltliche Plausibilität:
+     * - Deutsches Standardkennzeichen: 1-3 Buchstaben (Ortskürzel, kein Q),
+     *   1-2 Buchstaben (Erkennungsbuchstaben), 1-4 Ziffern (erste Ziffer 1-9,
+     *   keine führende 0), optional E oder H. Gesamtlänge ohne Trennzeichen 4 bis 8.
+     * - Blockt offensichtliches OCR-Rauschen (z.B. reine Buchstaben, reine Zahlen,
+     *   doppelte Sonderzeichen, zu lange Ketten).
+     */
+    function parseAndValidatePlate(rawText) {
+      if (!rawText) return { valid: false };
+
+      let cleaned = rawText
+        .toUpperCase()
+        .replace(/[^A-ZÄÖÜ0-9\-\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // Führendes isoliertes "D " vom blauen EU-Streifen entfernen
+      cleaned = cleaned.replace(/^D\s+([A-ZÄÖÜ]{1,3}[\s\-])/, '$1');
+
+      const compact = cleaned.replace(/[\s\-]/g, '');
+      if (compact.length < 4 || compact.length > 8) {
+        return { valid: false };
+      }
+
+      // Muss mindestens einen Buchstaben UND mindestens eine Ziffer enthalten
+      if (!/[A-ZÄÖÜ]/.test(compact) || !/[0-9]/.test(compact)) {
+        return { valid: false };
+      }
+
+      // 1. Deutsches Standardkennzeichen
+      const deMatch = compact.match(/^([A-ZÄÖÜ]{1,3})([A-Z]{1,2})([1-9][0-9]{0,3})([EH]?)$/);
+      if (deMatch) {
+        const [, city, letters, digits, suffix] = deMatch;
+        // In DE existieren keine Ortskennzeichen mit 'Q'
+        if (city.includes('Q')) return { valid: false };
+
+        const formatted = `${city}-${letters} ${digits}${suffix}`;
+        const normalized = `${city}-${letters}${digits}${suffix}`;
+        return {
+          valid: true,
+          formatted,
+          normalized,
+          country: 'DE'
+        };
+      }
+
+      // 2. Deutsche Behörden- / Sonderkennzeichen (1-3 Buchstaben + 2-4 Ziffern ohne führende 0)
+      const deGovMatch = compact.match(/^([A-ZÄÖÜ]{1,3})([1-9][0-9]{1,3})$/);
+      if (deGovMatch && !deGovMatch[1].includes('Q')) {
+        const [, city, digits] = deGovMatch;
+        return {
+          valid: true,
+          formatted: `${city}-${digits}`,
+          normalized: `${city}-${digits}`,
+          country: 'DE-Sonder'
+        };
+      }
+
+      // 3. Ausgewählte EU-Formate (nur wenn aktiviert)
+      if (settings.euMode) {
+        const euPatterns = [
+          /^[A-Z]{2}[1-9][0-9]{2}[A-Z]{2}$/,
+          /^[1-9][0-9][A-Z]{2,3}[1-9][0-9]{0,1}$/,
+          /^[1-9][0-9]{3}[A-Z]{3}$/
+        ];
+        for (const pat of euPatterns) {
+          if (pat.test(compact)) {
+            return {
+              valid: true,
+              formatted: cleaned.length >= 5 ? cleaned : compact,
+              normalized: compact,
+              country: 'EU'
+            };
+          }
+        }
+      }
+
+      return { valid: false };
+    }
+
+    function extractPlausibleCandidates(rawOcrText) {
+      const seeds = new Set();
+      const base = rawOcrText.toUpperCase().replace(/[^A-ZÄÖÜ0-9\-\s]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!base) return [];
+
+      seeds.add(base);
+
+      // Teilmuster im Fließtext herausfischen (z.B. falls Umgebungstext mitgelesen wurde)
+      const subMatches = base.match(/[A-ZÄÖÜ]{1,3}[\s\-]+[A-Z0-9]{1,2}[\s\-]*[0-9OIZSBG]{1,4}[EH]?/g);
+      if (subMatches) {
+        for (const m of subMatches) seeds.add(m.trim());
+      }
+
+      const toLetters = (s) => s.replace(/0/g, 'O').replace(/1/g, 'I').replace(/8/g, 'B').replace(/5/g, 'S').replace(/2/g, 'Z').replace(/6/g, 'G');
+      const toDigits = (s) => s.replace(/O/g, '0').replace(/Q/g, '0').replace(/D/g, '0').replace(/I/g, '1').replace(/L/g, '1').replace(/Z/g, '2').replace(/S/g, '5').replace(/B/g, '8').replace(/G/g, '6');
+
+      for (const item of Array.from(seeds)) {
+        const tokens = item.split(/[\s\-]+/).filter(Boolean);
+        if (tokens.length === 3) {
+          const city = toLetters(tokens[0]);
+          const letters = toLetters(tokens[1]);
+          let last = tokens[2];
+          let suffix = '';
+          if (last.length > 1 && /[EH]$/.test(last)) {
+            suffix = last.slice(-1);
+            last = last.slice(0, -1);
+          }
+          seeds.add(`${city}-${letters} ${toDigits(last)}${suffix}`);
+        } else if (tokens.length === 2) {
+          const city = toLetters(tokens[0]);
+          let rest = tokens[1];
+          let suffix = '';
+          if (rest.length > 1 && /[EH]$/.test(rest)) {
+            suffix = rest.slice(-1);
+            rest = rest.slice(0, -1);
+          }
+          const split = rest.match(/^([A-Z0-9]{1,2})([A-Z0-9]{1,4})$/);
+          if (split) {
+            seeds.add(`${city}-${toLetters(split[1])} ${toDigits(split[2])}${suffix}`);
+          }
+          seeds.add(`${city}-${toDigits(rest)}${suffix}`);
+        }
+      }
+
+      const valid = [];
+      const seen = new Set();
+      for (const s of seeds) {
+        const parsed = parseAndValidatePlate(s);
+        if (parsed.valid && !seen.has(parsed.normalized)) {
+          seen.add(parsed.normalized);
+          valid.push(parsed);
+        }
+      }
+      return valid;
+    }
+
+    function matchAgainstFleetWithTolerance(parsedPlate) {
+      const target = parsedPlate.normalized.replace(/[\s\-]/g, '');
+
+      for (const veh of fleetCache) {
+        if (veh.normalizedPlate.replace(/[\s\-]/g, '') === target) {
+          return {
+            matchedVehicle: veh,
+            resolvedPlate: { ...parsedPlate, formatted: veh.plate, normalized: veh.normalizedPlate }
+          };
+        }
+      }
+
+      if (target.length >= 5) {
+        for (const veh of fleetCache) {
+          const fc = veh.normalizedPlate.replace(/[\s\-]/g, '');
+          if (fc.length === target.length) {
+            let diffs = 0;
+            for (let i = 0; i < target.length; i++) {
+              if (target[i] !== fc[i]) diffs++;
+              if (diffs > 1) break;
+            }
+            if (diffs === 1) {
+              return {
+                matchedVehicle: veh,
+                resolvedPlate: { ...parsedPlate, formatted: veh.plate, normalized: veh.normalizedPlate }
+              };
+            }
+          }
+        }
+      }
+
+      return { matchedVehicle: null, resolvedPlate: parsedPlate };
+    }
+
+    // ----------------------------------------------------------------------------
+    // 3. SCHNELLE KANDIDATEN-EXTRAKTION & RINGPUFFER-VERWALTUNG
+    // ----------------------------------------------------------------------------
+    function releaseFrameItem(item) {
+      if (!item) return;
+      if (item.canvas) {
+        item.canvas.width = 0;
+        item.canvas.height = 0;
+        item.canvas = null;
+      }
+    }
+
+    function pruneRingBuffer() {
+      const now = Date.now();
+      const kept = [];
+      for (const item of ringBuffer) {
+        if ((now - item.createdAt) > FRAME_TTL_MS) {
+          releaseFrameItem(item);
+          droppedFramesCount++;
+        } else {
+          kept.push(item);
+        }
+      }
+      ringBuffer = kept;
+
+      while (ringBuffer.length > RING_CAPACITY) {
+        const oldest = ringBuffer.shift();
+        releaseFrameItem(oldest);
+        droppedFramesCount++;
+      }
+    }
+
+    function clearRingBuffer() {
+      for (const item of ringBuffer) {
+        releaseFrameItem(item);
+      }
+      ringBuffer = [];
+      prevMotionGray = null;
+    }
+
+    function updateBufferTelemetryUI(extraText = '') {
+      const el = document.getElementById('pipelineStats');
+      el.textContent = `${ringBuffer.length} / ${RING_CAPACITY} · verworfen: ${droppedFramesCount}${extraText ? ' · ' + extraText : ''}`;
+    }
+
+    /**
+     * Erzeugt genau EINEN besten, kontrastnormalisierten Kandidaten-Crop aus dem Frame.
+     * Spart Rechenzeit im Vergleich zu mehreren gleichzeitigen OCR-Läufen pro Frame.
+     */
+    function extractBestCandidateCrop(videoElement) {
+      const vw = videoElement.videoWidth;
+      const vh = videoElement.videoHeight;
+      if (!vw || !vh) return null;
+
+      captureCanvas.width = vw;
+      captureCanvas.height = vh;
+      const capCtx = captureCanvas.getContext('2d', { willReadFrequently: true });
+      capCtx.drawImage(videoElement, 0, 0, vw, vh);
+
+      // Kleines Raster (320px) für Bewegung + Kanten-Hotspot
+      const gw = 320;
+      const gh = Math.round((vh / vw) * gw);
+      motionCanvas.width = gw;
+      motionCanvas.height = gh;
+      const mCtx = motionCanvas.getContext('2d', { willReadFrequently: true });
+      mCtx.drawImage(captureCanvas, 0, 0, gw, gh);
+      const data = mCtx.getImageData(0, 0, gw, gh).data;
+
+      const gray = new Float32Array(gw * gh);
+      let motionDiffSum = 0;
+
+      for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+        const lum = 0.2126 * data[p] + 0.7152 * data[p + 1] + 0.0722 * data[p + 2];
+        gray[i] = lum;
+        if (prevMotionGray && Math.abs(lum - prevMotionGray[i]) > 22) {
+          motionDiffSum++;
+        }
+      }
+      prevMotionGray = gray;
+
+      const motionRatio = motionDiffSum / gray.length;
+
+      // Suche besten horizontalen Kennzeichen-Streifen (Seitenverhältnis ca. 4:1 bis 5:1)
+      const winW = Math.round(gw * 0.34);
+      const winH = Math.round(gw * 0.08);
+      let bestScore = -1;
+      let bestRect = null;
+
+      const marginX = Math.round(gw * 0.04);
+      const marginY = Math.round(gh * 0.06);
+
+      for (let y = marginY; y <= gh - marginY - winH; y += 10) {
+        for (let x = marginX; x <= gw - marginX - winW; x += 14) {
+          let edgeSum = 0;
+          let minL = 255;
+          let maxL = 0;
+          let samples = 0;
+
+          for (let dy = 0; dy < winH; dy += 2) {
+            const row = (y + dy) * gw;
+            for (let dx = 2; dx < winW; dx += 2) {
+              const idx = row + x + dx;
+              const l = gray[idx];
+              const diff = Math.abs(l - gray[idx - 2]);
+              if (diff > 24) edgeSum += diff;
+              if (l < minL) minL = l;
+              if (l > maxL) maxL = l;
+              samples++;
+            }
+          }
+
+          const contrast = maxL - minL;
+          if (contrast < 55) continue;
+          const score = (edgeSum / Math.max(1, samples)) * (contrast / 128);
+          if (score > bestScore) {
+            bestScore = score;
+            bestRect = { x, y, w: winW, h: winH };
+          }
+        }
+      }
+
+      // Wenn kaum Bewegung im Bild ist UND kein starker Kanten-Hotspot vorliegt, spare den Crop
+      if (motionRatio < 0.008 && bestScore < 7.5 && ringBuffer.length === 0) {
+        return null;
+      }
+
+      const scaleX = vw / gw;
+      const scaleY = vh / gh;
+
+      const region = bestRect
+        ? {
+            x: Math.max(0, Math.round((bestRect.x - bestRect.w * 0.14) * scaleX)),
+            y: Math.max(0, Math.round((bestRect.y - bestRect.h * 0.25) * scaleY)),
+            w: Math.min(vw, Math.round(bestRect.w * 1.28 * scaleX)),
+            h: Math.min(vh, Math.round(bestRect.h * 1.5 * scaleY))
+          }
+        : {
+            x: Math.round(vw * 0.15),
+            y: Math.round(vh * 0.4),
+            w: Math.round(vw * 0.7),
+            h: Math.round(vh * 0.24)
+          };
+
+      region.w = Math.max(120, Math.min(vw - region.x, region.w));
+      region.h = Math.max(40, Math.min(vh - region.y, region.h));
+
+      const cropCanvas = binarizeCropForOcr(captureCanvas, region);
+      return {
+        id: `fr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: Date.now(),
+        vw,
+        vh,
+        region,
+        canvas: cropCanvas,
+        score: Math.max(1, bestScore)
+      };
+    }
+
+    function binarizeCropForOcr(sourceCanvas, reg) {
+      const targetW = Math.min(540, Math.max(320, reg.w));
+      const targetH = Math.max(52, Math.round((reg.h / reg.w) * targetW));
+
+      const tmp = document.createElement('canvas');
+      tmp.width = targetW;
+      tmp.height = targetH;
+      const ctx = tmp.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(sourceCanvas, reg.x, reg.y, reg.w, reg.h, 0, 0, targetW, targetH);
+
+      const imgData = ctx.getImageData(0, 0, targetW, targetH);
+      const data = imgData.data;
+      const total = targetW * targetH;
+      const gray = new Uint8Array(total);
+      const hist = new Uint32Array(256);
+
+      for (let i = 0; i < total; i++) {
+        const p = i * 4;
+        const lum = Math.round(0.2126 * data[p] + 0.7152 * data[p + 1] + 0.0722 * data[p + 2]);
+        gray[i] = lum;
+        hist[lum]++;
+      }
+
+      let cum = 0;
+      let pLow = 0;
+      let pHigh = 255;
+      for (let i = 0; i < 256; i++) {
+        cum += hist[i];
+        if (cum <= total * 0.05) pLow = i;
+        if (cum <= total * 0.95) pHigh = i;
+      }
+
+      const span = Math.max(20, pHigh - pLow);
+      const stretchedHist = new Uint32Array(256);
+      const norm = new Uint8Array(total);
+
+      for (let i = 0; i < total; i++) {
+        const v = Math.min(255, Math.max(0, Math.round(((gray[i] - pLow) / span) * 255)));
+        norm[i] = v;
+        stretchedHist[v]++;
+      }
+
+      let sumAll = 0;
+      for (let i = 0; i < 256; i++) sumAll += i * stretchedHist[i];
+
+      let sumB = 0;
+      let wB = 0;
+      let maxVar = 0;
+      let thresh = 128;
+
+      for (let t = 0; t < 256; t++) {
+        wB += stretchedHist[t];
+        if (!wB) continue;
+        const wF = total - wB;
+        if (!wF) break;
+        sumB += t * stretchedHist[t];
+        const mB = sumB / wB;
+        const mF = (sumAll - sumB) / wF;
+        const variance = wB * wF * (mB - mF) * (mB - mF);
+        if (variance > maxVar) {
+          maxVar = variance;
+          thresh = t;
+        }
+      }
+
+      const pad = 12;
+      const out = document.createElement('canvas');
+      out.width = targetW + pad * 2;
+      out.height = targetH + pad * 2;
+      const outCtx = out.getContext('2d');
+      outCtx.fillStyle = '#ffffff';
+      outCtx.fillRect(0, 0, out.width, out.height);
+
+      const outImg = outCtx.createImageData(targetW, targetH);
+      const cutoff = thresh * 0.94;
+      for (let i = 0; i < total; i++) {
+        const val = norm[i] < cutoff ? 0 : 255;
+        const idx = i * 4;
+        outImg.data[idx] = val;
+        outImg.data[idx + 1] = val;
+        outImg.data[idx + 2] = val;
+        outImg.data[idx + 3] = 255;
+      }
+      outCtx.putImageData(outImg, pad, pad);
+      return out;
+    }
+
+    function drawOverlay(vw, vh, region, hitPlate = null) {
+      const rect = overlayCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height || !region) return;
+
+      overlayCanvas.width = rect.width * window.devicePixelRatio;
+      overlayCanvas.height = rect.height * window.devicePixelRatio;
+      const ctx = overlayCanvas.getContext('2d');
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      ctx.clearRect(0, 0, rect.width, rect.height);
+
+      const videoAspect = vw / vh;
+      const boxAspect = rect.width / rect.height;
+      let drawW, drawH, offsetX, offsetY;
+
+      if (videoAspect > boxAspect) {
+        drawH = rect.height;
+        drawW = rect.height * videoAspect;
+        offsetX = (rect.width - drawW) / 2;
+        offsetY = 0;
+      } else {
+        drawW = rect.width;
+        drawH = rect.width / videoAspect;
+        offsetX = 0;
+        offsetY = (rect.height - drawH) / 2;
+      }
+
+      const x = offsetX + (region.x / vw) * drawW;
+      const y = offsetY + (region.y / vh) * drawH;
+      const w = (region.w / vw) * drawW;
+      const h = (region.h / vh) * drawH;
+
+      ctx.lineWidth = hitPlate ? 3 : 1.5;
+      ctx.strokeStyle = hitPlate ? '#3fb950' : 'rgba(47, 129, 247, 0.55)';
+      ctx.strokeRect(x, y, w, h);
+
+      if (hitPlate) {
+        ctx.font = 'bold 13px -apple-system, BlinkMacSystemFont, monospace';
+        const tw = ctx.measureText(hitPlate).width + 14;
+        const ly = Math.max(22, y - 6);
+        ctx.fillStyle = '#2ea043';
+        ctx.fillRect(x, ly - 18, tw, 20);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(hitPlate, x + 7, ly - 4);
+      }
+    }
+
+    function showLiveToast(plateText, isFleet) {
+      const toast = document.getElementById('liveToastPill');
+      toast.textContent = isFleet ? `✓ Fuhrpark: ${plateText}` : `+ Erfasst: ${plateText}`;
+      toast.style.background = isFleet ? 'rgba(46, 160, 67, 0.95)' : 'rgba(47, 129, 247, 0.95)';
+      toast.classList.add('show');
+
+      cameraWrapperEl.classList.add('detected');
+      clearTimeout(toastTimeoutId);
+      toastTimeoutId = setTimeout(() => {
+        toast.classList.remove('show');
+        cameraWrapperEl.classList.remove('detected');
+      }, 1400);
+    }
+
+    // ----------------------------------------------------------------------------
+    // 4. OCR-WORKER & HINTERGRUND-RINGPUFFER-LOOP
+    // ----------------------------------------------------------------------------
+    async function initOcrEngine() {
+      const badge = document.getElementById('ocrEngineBadge');
+      try {
+        if (typeof Tesseract === 'undefined') {
+          throw new Error('Tesseract.js nicht verfügbar.');
+        }
+        badge.textContent = 'OCR lädt…';
+
+        ocrWorker = await Tesseract.createWorker('eng', 1, { logger: () => {} });
+        await ocrWorker.setParameters({
+          tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ0123456789- ',
+          tessedit_pageseg_mode: Tesseract.PSM.SINGLE_LINE,
+          preserve_interword_spaces: '1'
+        });
+
+        ocrReady = true;
+        badge.textContent = 'Ringpuffer bereit';
+        badge.style.background = 'var(--status-green-bg)';
+        badge.style.color = '#56d364';
+      } catch (err) {
+        console.error('OCR Init Fehler:', err);
+        badge.textContent = 'OCR Fehler';
+        badge.style.background = 'var(--status-red-bg)';
+        badge.style.color = '#ff7b72';
+        showCameraError('OCR-Engine konnte nicht geladen werden. Bitte Internetverbindung für den ersten Start prüfen.');
+      }
+    }
+
+    function showCameraError(msg) {
+      const banner = document.getElementById('cameraErrorBanner');
+      banner.textContent = msg;
+      banner.style.display = 'block';
+    }
+
+    function hideCameraError() {
+      document.getElementById('cameraErrorBanner').style.display = 'none';
+    }
+
+    function updateCameraStatusUI(state, text) {
+      const pill = document.getElementById('cameraStatusPill');
+      const label = document.getElementById('cameraStatusText');
+      pill.className = 'cam-indicator ' + (state || '');
+      label.textContent = text;
+    }
+
+    async function populateCameraList() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(d => d.kind === 'videoinput');
+        const select = document.getElementById('cameraSelect');
+        const group = document.getElementById('cameraSelectGroup');
+
+        if (videoDevices.length > 1) {
+          const cur = select.value;
+          select.innerHTML = '';
+          videoDevices.forEach((dev, idx) => {
+            const opt = document.createElement('option');
+            opt.value = dev.deviceId;
+            opt.textContent = dev.label || `Kamera ${idx + 1}`;
+            select.appendChild(opt);
+          });
+          if (cur) select.value = cur;
+          group.style.display = 'block';
+        }
+      } catch (e) {}
+    }
+
+    async function startCamera(selectedDeviceId = null) {
+      hideCameraError();
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        updateCameraStatusUI('error', 'Nicht unterstützt');
+        showCameraError('Kamerazugriff wird von diesem Browser/Kontext nicht unterstützt.');
+        return;
+      }
+
+      stopCamera(false);
+
+      try {
+        updateCameraStatusUI('', 'Startet…');
+
+        const constraints = {
+          audio: false,
+          video: selectedDeviceId
+            ? { deviceId: { exact: selectedDeviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+            : { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        };
+
+        mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+        videoEl.srcObject = mediaStream;
+        await videoEl.play();
+
+        document.getElementById('cameraPlaceholder').classList.add('hidden');
+        document.getElementById('btnStartScan').disabled = true;
+        document.getElementById('btnStopScan').disabled = false;
+
+        updateCameraStatusUI('active', 'Kamera aktiv');
+        isScanning = true;
+        droppedFramesCount = 0;
+
+        await populateCameraList();
+        const track = mediaStream.getVideoTracks()[0];
+        if (track && track.getSettings().deviceId) {
+          document.getElementById('cameraSelect').value = track.getSettings().deviceId;
+        }
+
+        startCaptureRingLoop();
+        startBackgroundWorkerLoop();
+      } catch (err) {
+        console.error('Kamera-Startfehler:', err);
+        isScanning = false;
+        updateCameraStatusUI('error', 'Kamerafehler');
+        document.getElementById('btnStartScan').disabled = false;
+        document.getElementById('btnStopScan').disabled = true;
+
+        if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+          showCameraError('Kamerazugriff verweigert. Bitte in den Safari-Einstellungen (aA -> Website-Einstellungen -> Kamera) erlauben.');
+        } else {
+          showCameraError(`Kamera konnte nicht gestartet werden: ${err.message || err.name}`);
+        }
+      }
+    }
+
+    function stopCamera(resetResumeFlag = true) {
+      if (resetResumeFlag) shouldResumeOnVisible = false;
+      isScanning = false;
+
+      if (captureTimerId) {
+        clearTimeout(captureTimerId);
+        captureTimerId = null;
+      }
+      if (workerTimerId) {
+        clearTimeout(workerTimerId);
+        workerTimerId = null;
+      }
+
+      clearRingBuffer();
+
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      videoEl.srcObject = null;
+
+      const ctx = overlayCanvas.getContext('2d');
+      ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+      document.getElementById('cameraPlaceholder').classList.remove('hidden');
+      document.getElementById('btnStartScan').disabled = false;
+      document.getElementById('btnStopScan').disabled = true;
+      document.getElementById('pipelineStateText').textContent = 'Gestoppt';
+      updateBufferTelemetryUI();
+      updateCameraStatusUI('', 'Kamera aus');
+    }
+
+    /**
+     * Producer-Loop: Schreibt kompakte Schnipsel in den Ringpuffer und wirft
+     * Überlauf / veraltete Einträge sofort ab.
+     */
+    function startCaptureRingLoop() {
+      const tick = () => {
+        if (!isScanning) return;
+
+        pruneRingBuffer();
+
+        if (videoEl.readyState >= 2) {
+          const item = extractBestCandidateCrop(videoEl);
+          if (item) {
+            ringBuffer.push(item);
+            if (ringBuffer.length > RING_CAPACITY) {
+              const oldest = ringBuffer.shift();
+              releaseFrameItem(oldest);
+              droppedFramesCount++;
+            }
+          }
+        }
+
+        updateBufferTelemetryUI();
+
+        if (isScanning) {
+          captureTimerId = setTimeout(tick, settings.captureIntervalMs);
+        }
+      };
+
+      captureTimerId = setTimeout(tick, 80);
+    }
+
+    /**
+     * Consumer / Hintergrund-Worker: Nimmt immer den neuesten gültigen Schnipsel
+     * aus dem Ringpuffer, verwirft veraltete Schnipsel dazwischen und löscht den
+     * analysierten Schnipsel unmittelbar nach der OCR.
+     */
+    function startBackgroundWorkerLoop() {
+      const runNext = async () => {
+        if (!isScanning) return;
+
+        pruneRingBuffer();
+
+        if (!isWorkerBusy && ocrReady && ringBuffer.length > 0) {
+          isWorkerBusy = true;
+
+          // Immer den aktuellsten Schnipsel greifen; ältere unanalysierte verwerfen,
+          // damit wir beim Vorbeifahren nicht hinterherhinken.
+          const newestItem = ringBuffer.pop();
+          while (ringBuffer.length > 0) {
+            const skipped = ringBuffer.shift();
+            releaseFrameItem(skipped);
+            droppedFramesCount++;
+          }
+
+          try {
+            await processSingleBufferedItem(newestItem);
+          } catch (err) {
+            console.warn('Worker Fehler:', err);
+          } finally {
+            // Analysierten Schnipsel sofort aus dem Speicher löschen
+            releaseFrameItem(newestItem);
+            isWorkerBusy = false;
+            updateBufferTelemetryUI();
+          }
+        } else {
+          if (!ocrReady) {
+            document.getElementById('pipelineStateText').textContent = 'Warte auf OCR…';
+          } else if (ringBuffer.length === 0 && !isWorkerBusy) {
+            document.getElementById('pipelineStateText').textContent = 'Warte auf Bewegung…';
+          }
+          updateBufferTelemetryUI();
+        }
+
+        if (isScanning) {
+          workerTimerId = setTimeout(runNext, 40);
+        }
+      };
+
+      workerTimerId = setTimeout(runNext, 100);
+    }
+
+    async function processSingleBufferedItem(item) {
+      if (!item || !item.canvas) return;
+      if ((Date.now() - item.createdAt) > FRAME_TTL_MS) {
+        droppedFramesCount++;
+        return;
+      }
+
+      const stateEl = document.getElementById('pipelineStateText');
+      const candEl = document.getElementById('lastRawCandidate');
+      stateEl.textContent = 'Analysiert…';
+
+      const prevCtx = previewCanvas.getContext('2d');
+      prevCtx.fillStyle = '#ffffff';
+      prevCtx.fillRect(0, 0, previewCanvas.width, previewCanvas.height);
+      prevCtx.drawImage(item.canvas, 0, 0, previewCanvas.width, previewCanvas.height);
+
+      const t0 = performance.now();
+      const res = await ocrWorker.recognize(item.canvas);
+      const ms = Math.round(performance.now() - t0);
+
+      const rawText = (res.data && res.data.text) ? res.data.text.trim() : '';
+      const conf = (res.data && typeof res.data.confidence === 'number') ? Math.round(res.data.confidence) : 0;
+
+      if (rawText) {
+        candEl.textContent = rawText;
+      }
+
+      if (!rawText || conf < settings.minConfidence) {
+        stateEl.textContent = `Verworfen (${conf}%)`;
+        drawOverlay(item.vw, item.vh, item.region, null);
+        updateBufferTelemetryUI(`${ms} ms`);
+        return;
+      }
+
+      const validCandidates = extractPlausibleCandidates(rawText);
+      if (validCandidates.length === 0) {
+        stateEl.textContent = 'Kein plausibles Kennzeichen';
+        drawOverlay(item.vw, item.vh, item.region, null);
+        updateBufferTelemetryUI(`${ms} ms`);
+        return;
+      }
+
+      let chosen = validCandidates[0];
+      let matchedFleet = null;
+
+      for (const c of validCandidates) {
+        const chk = matchAgainstFleetWithTolerance(c);
+        if (chk.matchedVehicle) {
+          matchedFleet = chk.matchedVehicle;
+          chosen = chk.resolvedPlate;
+          break;
+        }
+      }
+
+      const now = Date.now();
+      const prev = candidateBuffer.get(chosen.normalized);
+      if (prev && (now - prev.lastTs) < 4000) {
+        prev.count += 1;
+        prev.lastTs = now;
+        prev.bestConf = Math.max(prev.bestConf, conf);
+      } else {
+        candidateBuffer.set(chosen.normalized, { count: 1, lastTs: now, bestConf: conf });
+      }
+
+      const entry = candidateBuffer.get(chosen.normalized);
+      const acceptNow = (matchedFleet && settings.fastFleetMatch) || conf >= 76 || entry.count >= 2;
+
+      if (acceptNow) {
+        stateEl.textContent = `Treffer: ${chosen.formatted}`;
+        drawOverlay(item.vw, item.vh, item.region, chosen.formatted);
+        showLiveToast(chosen.formatted, Boolean(matchedFleet));
+        await registerPlateSighting(chosen, entry.bestConf);
+      } else {
+        stateEl.textContent = `Kandidat: ${chosen.formatted} (${conf}%)`;
+        drawOverlay(item.vw, item.vh, item.region, null);
+      }
+
+      for (const [k, v] of candidateBuffer.entries()) {
+        if (now - v.lastTs > 5000) candidateBuffer.delete(k);
+      }
+
+      updateBufferTelemetryUI(`${conf}% · ${ms} ms`);
+    }
+
+    // ----------------------------------------------------------------------------
+    // 5. ERFASSUNGSLOGIK & DEDUPLIZIERUNG
+    // ----------------------------------------------------------------------------
+    function getTodayDateString() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatTime(ts) {
+      return new Date(ts).toLocaleTimeString('de-DE', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+    }
+
+    function findFleetVehicle(normalizedPlate) {
+      return fleetCache.find(f => f.normalizedPlate === normalizedPlate) || null;
+    }
+
+    async function registerPlateSighting(parsedPlate, confidence = null) {
+      const now = Date.now();
+      const todayStr = getTodayDateString();
+      const cooldownMs = Math.max(1, settings.cooldownMinutes) * 60 * 1000;
+
+      const existing = sightingsCache.find(s =>
+        s.date === todayStr &&
+        s.normalizedPlate === parsedPlate.normalized &&
+        (now - s.lastSeenTs) <= cooldownMs
+      );
+
+      if (existing) {
+        existing.lastSeenTs = now;
+        existing.count += 1;
+        if (confidence !== null) {
+          existing.bestConfidence = Math.max(existing.bestConfidence || 0, confidence);
+        }
+        await dbPut('sightings', existing);
+      } else {
+        await dbPut('sightings', {
+          id: `sight_${now}_${Math.random().toString(36).slice(2, 7)}`,
+          plate: parsedPlate.formatted,
+          normalizedPlate: parsedPlate.normalized,
+          country: parsedPlate.country || 'DE',
+          date: todayStr,
+          firstSeenTs: now,
+          lastSeenTs: now,
+          count: 1,
+          bestConfidence: confidence
+        });
+      }
+
+      await refreshDataCaches();
+    }
+
+    // ----------------------------------------------------------------------------
+    // 6. UI RENDERING
+    // ----------------------------------------------------------------------------
+    function createPlateBadgeHtml(plateText, country = 'DE') {
+      const code = country && country.startsWith('DE') ? 'D' : 'EU';
+      return `
+        <span class="plate-badge">
+          <span class="plate-eu">
+            <span class="plate-eu-stars">★</span>
+            <span>${code}</span>
+          </span>
+          <span class="plate-text">${escapeHtml(plateText)}</span>
+        </span>
+      `;
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderSightingItem(item, showDate = false) {
+      const fleetVeh = findFleetVehicle(item.normalizedPlate);
+      const statusBadge = fleetVeh
+        ? `<span class="badge badge-fleet">✓ Firmenfahrzeug</span>`
+        : `<span class="badge badge-unknown">? Unbekannt</span>`;
+
+      const fleetTitle = fleetVeh
+        ? `<div class="entry-sub">${escapeHtml(fleetVeh.name)}${fleetVeh.comment ? ' · ' + escapeHtml(fleetVeh.comment) : ''}</div>`
+        : '';
+
+      const confStr = item.bestConfidence ? ` · Qualität: ${item.bestConfidence}%` : ' · Manuell';
+      const dateStr = showDate ? `<span>📅 ${escapeHtml(item.date)}</span>` : '';
+
+      return `
+        <div class="entry-item">
+          <div class="entry-top">
+            ${createPlateBadgeHtml(item.plate, item.country)}
+            ${statusBadge}
+          </div>
+          ${fleetTitle}
+          <div class="entry-meta">
+            ${dateStr}
+            <span>🕒 Erst: ${formatTime(item.firstSeenTs)}</span>
+            <span>⏱ Letzt: ${formatTime(item.lastSeenTs)}</span>
+            <span>🔁 ${item.count}× gesichtet${confStr}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAllViews() {
+      const todayStr = getTodayDateString();
+      const todaySightings = sightingsCache.filter(s => s.date === todayStr);
+
+      const seenNormalizedSet = new Set(todaySightings.map(s => s.normalizedPlate));
+      const seenFleetVehicles = fleetCache.filter(f => seenNormalizedSet.has(f.normalizedPlate));
+      const missingFleetVehicles = fleetCache.filter(f => !seenNormalizedSet.has(f.normalizedPlate));
+
+      const unknownSightingsToday = todaySightings.filter(s => !findFleetVehicle(s.normalizedPlate));
+      const uniqueUnknownPlates = new Set(unknownSightingsToday.map(s => s.normalizedPlate));
+
+      document.getElementById('quickFleetCount').textContent = `${seenFleetVehicles.length} / ${fleetCache.length}`;
+      document.getElementById('quickTotalDetections').textContent = String(todaySightings.length);
+
+      const recentEl = document.getElementById('recentDetectionsList');
+      recentEl.innerHTML = todaySightings.length === 0
+        ? `<div class="empty-state">Heute noch keine Kennzeichen erfasst.</div>`
+        : todaySightings.slice(0, 6).map(s => renderSightingItem(s, false)).join('');
+
+      document.getElementById('dailyDateLabel').textContent = new Date().toLocaleDateString('de-DE');
+      document.getElementById('statFleetTotal').textContent = String(fleetCache.length);
+      document.getElementById('statFleetSeen').textContent = String(seenFleetVehicles.length);
+      document.getElementById('statFleetMissing').textContent = String(missingFleetVehicles.length);
+      document.getElementById('statUnknownToday').textContent = String(uniqueUnknownPlates.size);
+
+      const lastSeenToday = todaySightings.length > 0 ? formatTime(todaySightings[0].lastSeenTs) : '–';
+      document.getElementById('statLastSeenTime').textContent = lastSeenToday;
+
+      const missingListEl = document.getElementById('dailyMissingList');
+      if (fleetCache.length === 0) {
+        missingListEl.innerHTML = `<div class="empty-state">Noch keine Firmenfahrzeuge im Fuhrpark hinterlegt.</div>`;
+      } else if (missingFleetVehicles.length === 0) {
+        missingListEl.innerHTML = `<div class="empty-state" style="color:#56d364;">Alle hinterlegten Firmenfahrzeuge wurden heute gesichtet.</div>`;
+      } else {
+        missingListEl.innerHTML = missingFleetVehicles.map(f => `
+          <div class="entry-item">
+            <div class="entry-top">
+              ${createPlateBadgeHtml(f.plate, 'DE')}
+              <span class="badge badge-missing">Noch nicht gesichtet</span>
+            </div>
+            <div class="entry-sub">${escapeHtml(f.name)}</div>
+            ${f.comment ? `<div class="entry-meta"><span>${escapeHtml(f.comment)}</span></div>` : ''}
+          </div>
+        `).join('');
+      }
+
+      const seenFleetListEl = document.getElementById('dailySeenFleetList');
+      if (seenFleetVehicles.length === 0) {
+        seenFleetListEl.innerHTML = `<div class="empty-state">Heute noch kein hinterlegtes Firmenfahrzeug gesichtet.</div>`;
+      } else {
+        seenFleetListEl.innerHTML = seenFleetVehicles.map(f => {
+          const events = todaySightings.filter(s => s.normalizedPlate === f.normalizedPlate);
+          const totalCount = events.reduce((acc, cur) => acc + cur.count, 0);
+          const firstTs = Math.min(...events.map(e => e.firstSeenTs));
+          const lastTs = Math.max(...events.map(e => e.lastSeenTs));
+
+          return `
+            <div class="entry-item">
+              <div class="entry-top">
+                ${createPlateBadgeHtml(f.plate, 'DE')}
+                <span class="badge badge-fleet">✓ Heute gesichtet</span>
+              </div>
+              <div class="entry-sub">${escapeHtml(f.name)}</div>
+              <div class="entry-meta">
+                <span>🕒 Erst: ${formatTime(firstTs)}</span>
+                <span>⏱ Letzt: ${formatTime(lastTs)}</span>
+                <span>🔁 ${totalCount}× gesichtet</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const dailyUnknownEl = document.getElementById('dailyUnknownList');
+      dailyUnknownEl.innerHTML = unknownSightingsToday.length === 0
+        ? `<div class="empty-state">Keine unbekannten Kennzeichen heute erfasst.</div>`
+        : unknownSightingsToday.map(s => renderSightingItem(s, false)).join('');
+
+      const summaryLines = [
+        `FUHRPARK-TAGESÜBERSICHT (${new Date().toLocaleDateString('de-DE')})`,
+        `========================================`,
+        `Hinterlegte Firmenfahrzeuge:      ${fleetCache.length}`,
+        `Heute gesichtete Firmenfahrzeuge: ${seenFleetVehicles.length}`,
+        `Noch nicht gesichtet:             ${missingFleetVehicles.length}`,
+        `Unbekannte Kennzeichen heute:     ${uniqueUnknownPlates.size}`,
+        `Letzte Erkennung:                 ${lastSeenToday}`,
+        ``,
+        `NOCH NICHT GESICHTETE FIRMENFAHRZEUGE:`,
+        ...(missingFleetVehicles.length ? missingFleetVehicles.map(f => `- ${f.plate} (${f.name})`) : [`- Keine`]),
+        ``,
+        `HEUTE GESICHTETE FIRMENFAHRZEUGE:`,
+        ...(seenFleetVehicles.length ? seenFleetVehicles.map(f => `- ${f.plate} (${f.name})`) : [`- Keine`]),
+        ``,
+        `UNBEKANNTE KENNZEICHEN HEUTE:`,
+        ...(unknownSightingsToday.length
+          ? unknownSightingsToday.map(u => `- ${u.plate} (Erst: ${formatTime(u.firstSeenTs)}, Letzt: ${formatTime(u.lastSeenTs)}, ${u.count}x)`)
+          : [`- Keine`])
+      ];
+      document.getElementById('dailySummaryText').textContent = summaryLines.join('\n');
+
+      document.getElementById('fleetTotalBadge').textContent = String(fleetCache.length);
+      const fleetListEl = document.getElementById('fleetList');
+      if (fleetCache.length === 0) {
+        fleetListEl.innerHTML = `<div class="empty-state">Noch keine Firmenfahrzeuge gespeichert.</div>`;
+      } else {
+        fleetListEl.innerHTML = fleetCache.map(f => {
+          const isSeenToday = seenNormalizedSet.has(f.normalizedPlate);
+          const statusBadge = isSeenToday
+            ? `<span class="badge badge-fleet">✓ Heute gesichtet</span>`
+            : `<span class="badge badge-missing">Noch nicht gesichtet</span>`;
+
+          return `
+            <div class="entry-item">
+              <div class="entry-top">
+                ${createPlateBadgeHtml(f.plate, 'DE')}
+                ${statusBadge}
+              </div>
+              <div class="entry-sub">${escapeHtml(f.name)}</div>
+              ${f.comment ? `<div class="entry-meta"><span>${escapeHtml(f.comment)}</span></div>` : ''}
+              <div style="display:flex;gap:8px;margin-top:4px;">
+                <button class="btn-outline btn-sm" onclick="editFleetVehicle('${f.id}')">Bearbeiten</button>
+                <button class="btn-outline btn-sm" style="color:#ff7b72;" onclick="deleteFleetVehicle('${f.id}')">Löschen</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      renderFilteredLogs();
+    }
+
+    function renderFilteredLogs() {
+      const query = (document.getElementById('logSearchInput').value || '').trim().toUpperCase();
+      const allLogsEl = document.getElementById('allLogsList');
+      const filtered = query
+        ? sightingsCache.filter(s => s.plate.includes(query) || s.date.includes(query))
+        : sightingsCache;
+
+      allLogsEl.innerHTML = filtered.length === 0
+        ? `<div class="empty-state">Keine passenden Erfassungen vorhanden.</div>`
+        : filtered.map(s => renderSightingItem(s, true)).join('');
+    }
+
+    // ----------------------------------------------------------------------------
+    // 7. FUHRPARK CRUD, EXPORT, IMPORT & EVENTS
+    // ----------------------------------------------------------------------------
+    document.getElementById('fleetForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('fleetEditId').value;
+      const rawPlate = document.getElementById('fleetPlate').value;
+      const name = document.getElementById('fleetName').value.trim();
+      const comment = document.getElementById('fleetComment').value.trim();
+
+      const parsed = parseAndValidatePlate(rawPlate);
+      const formattedPlate = parsed.valid ? parsed.formatted : normalizeRawPlate(rawPlate);
+      const normalizedPlate = parsed.valid ? parsed.normalized : formattedPlate.replace(/[\s\-]/g, '');
+
+      if (!formattedPlate || !name) return;
+
+      const duplicate = fleetCache.find(f => f.normalizedPlate === normalizedPlate && f.id !== editId);
+      if (duplicate) {
+        alert(`Das Kennzeichen ${formattedPlate} ist bereits im Fuhrpark hinterlegt (${duplicate.name}).`);
+        return;
+      }
+
+      await dbPut('fleet', {
+        id: editId || `veh_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        plate: formattedPlate,
+        normalizedPlate,
+        name,
+        comment,
+        updatedAt: Date.now()
+      });
+
+      resetFleetForm();
+      await refreshDataCaches();
+    });
+
+    window.editFleetVehicle = function(id) {
+      const veh = fleetCache.find(f => f.id === id);
+      if (!veh) return;
+      document.getElementById('fleetEditId').value = veh.id;
+      document.getElementById('fleetPlate').value = veh.plate;
+      document.getElementById('fleetName').value = veh.name;
+      document.getElementById('fleetComment').value = veh.comment || '';
+      document.getElementById('fleetFormTitle').textContent = 'Firmenfahrzeug bearbeiten';
+      document.getElementById('btnSaveFleet').textContent = 'Änderungen speichern';
+      document.getElementById('btnCancelEdit').style.display = 'inline-flex';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.deleteFleetVehicle = async function(id) {
+      const veh = fleetCache.find(f => f.id === id);
+      if (!veh) return;
+      if (confirm(`Firmenfahrzeug „${veh.plate} (${veh.name})“ wirklich löschen?`)) {
+        await dbDelete('fleet', id);
+        await refreshDataCaches();
+      }
+    };
+
+    function resetFleetForm() {
+      document.getElementById('fleetForm').reset();
+      document.getElementById('fleetEditId').value = '';
+      document.getElementById('fleetFormTitle').textContent = 'Firmenfahrzeug hinzufügen';
+      document.getElementById('btnSaveFleet').textContent = 'Fahrzeug speichern';
+      document.getElementById('btnCancelEdit').style.display = 'none';
+    }
+
+    document.getElementById('btnCancelEdit').addEventListener('click', resetFleetForm);
+
+    function downloadTextFile(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function escapeCsvCell(val) {
+      const str = val === null || val === undefined ? '' : String(val);
+      if (str.includes(';') || str.includes('"') || str.includes('\n')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    }
+
+    function exportAllSightingsCsv() {
+      const headers = ['Kennzeichen', 'Status', 'Firmenfahrzeug', 'Datum', 'Erste_Erkennung', 'Letzte_Erkennung', 'Anzahl_Sichtungen', 'Erkennungsqualitaet_Prozent'];
+      const rows = sightingsCache.map(s => {
+        const veh = findFleetVehicle(s.normalizedPlate);
+        return [s.plate, veh ? 'Firmenfahrzeug' : 'Unbekannt', veh ? veh.name : '', s.date, formatTime(s.firstSeenTs), formatTime(s.lastSeenTs), s.count, s.bestConfidence ?? 'Manuell'].map(escapeCsvCell).join(';');
+      });
+      downloadTextFile(`fuhrpark_sichtungen_${getTodayDateString()}.csv`, '\uFEFF' + [headers.join(';'), ...rows].join('\n'), 'text/csv;charset=utf-8;');
+    }
+
+    function exportDailyOverviewCsv() {
+      const todayStr = getTodayDateString();
+      const todaySightings = sightingsCache.filter(s => s.date === todayStr);
+      const headers = ['Datum', 'Kennzeichen', 'Kategorie', 'Bezeichnung', 'Tagesstatus', 'Erste_Sichtung', 'Letzte_Sichtung', 'Sichtungen_Gesamt'];
+      const rows = [];
+
+      for (const f of fleetCache) {
+        const events = todaySightings.filter(s => s.normalizedPlate === f.normalizedPlate);
+        const isSeen = events.length > 0;
+        rows.push([
+          todayStr, f.plate, 'Firmenfahrzeug', f.name,
+          isSeen ? 'Gesichtet' : 'Noch nicht gesichtet',
+          isSeen ? formatTime(Math.min(...events.map(e => e.firstSeenTs))) : '',
+          isSeen ? formatTime(Math.max(...events.map(e => e.lastSeenTs))) : '',
+          events.reduce((sum, e) => sum + e.count, 0)
+        ].map(escapeCsvCell).join(';'));
+      }
+
+      for (const s of todaySightings) {
+        if (!findFleetVehicle(s.normalizedPlate)) {
+          rows.push([todayStr, s.plate, 'Unbekanntes Kennzeichen', '', 'Gesichtet', formatTime(s.firstSeenTs), formatTime(s.lastSeenTs), s.count].map(escapeCsvCell).join(';'));
+        }
+      }
+
+      downloadTextFile(`fuhrpark_tagesuebersicht_${todayStr}.csv`, '\uFEFF' + [headers.join(';'), ...rows].join('\n'), 'text/csv;charset=utf-8;');
+    }
+
+    function exportJsonBackup() {
+      downloadTextFile(
+        `fuhrpark_backup_${getTodayDateString()}.json`,
+        JSON.stringify({ app: 'Fuhrpark-Scanner', version: 3, exportedAt: new Date().toISOString(), settings, fleet: fleetCache, sightings: sightingsCache }, null, 2),
+        'application/json;charset=utf-8;'
+      );
+    }
+
+    document.getElementById('importJsonFile').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (!data || !Array.isArray(data.fleet) || !Array.isArray(data.sightings)) {
+          throw new Error('Ungültiges Backup-Format.');
+        }
+        if (!confirm(`Backup importieren? (${data.fleet.length} Fahrzeuge, ${data.sightings.length} Sichtungen)`)) {
+          e.target.value = '';
+          return;
+        }
+        for (const f of data.fleet) if (f && f.id && f.plate) await dbPut('fleet', f);
+        for (const s of data.sightings) if (s && s.id && s.plate) await dbPut('sightings', s);
+        if (data.settings) {
+          settings = { ...DEFAULT_SETTINGS, ...data.settings };
+          saveSettingsToStorage();
+          syncSettingsUI();
+        }
+        await refreshDataCaches();
+        alert('Backup erfolgreich wiederhergestellt.');
+      } catch (err) {
+        alert('Fehler beim Importieren: ' + err.message);
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    function switchView(viewName) {
+      document.querySelectorAll('.view-section').forEach(sec => sec.classList.toggle('active', sec.id === `view-${viewName}`));
+      document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.target === viewName));
+    }
+
+    document.querySelectorAll('.nav-btn').forEach(btn => btn.addEventListener('click', () => switchView(btn.dataset.target)));
+
+    function syncSettingsUI() {
+      document.getElementById('settingCooldownMinutes').value = settings.cooldownMinutes;
+      document.getElementById('settingCaptureIntervalMs').value = String(settings.captureIntervalMs);
+      document.getElementById('settingMinConfidence').value = settings.minConfidence;
+      document.getElementById('settingFastFleetMatch').checked = Boolean(settings.fastFleetMatch);
+      document.getElementById('settingEuMode').checked = Boolean(settings.euMode);
+    }
+
+    document.getElementById('btnSaveSettings').addEventListener('click', () => {
+      settings.cooldownMinutes = Math.max(1, parseInt(document.getElementById('settingCooldownMinutes').value, 10) || 15);
+      settings.captureIntervalMs = parseInt(document.getElementById('settingCaptureIntervalMs').value, 10) || 120;
+      settings.minConfidence = Math.min(95, Math.max(45, parseInt(document.getElementById('settingMinConfidence').value, 10) || 62));
+      settings.fastFleetMatch = document.getElementById('settingFastFleetMatch').checked;
+      settings.euMode = document.getElementById('settingEuMode').checked;
+      saveSettingsToStorage();
+      alert('Einstellungen gespeichert.');
+    });
+
+    document.getElementById('btnStartScan').addEventListener('click', () => startCamera(document.getElementById('cameraSelect').value || null));
+    document.getElementById('btnStopScan').addEventListener('click', () => stopCamera(true));
+    document.getElementById('cameraSelect').addEventListener('change', (e) => { if (isScanning) startCamera(e.target.value); });
+
+    document.getElementById('btnManualAdd').addEventListener('click', async () => {
+      const inputEl = document.getElementById('manualPlateInput');
+      const raw = inputEl.value.trim();
+      if (!raw) return;
+      const parsed = parseAndValidatePlate(raw);
+      const plateObj = parsed.valid
+        ? parsed
+        : { valid: true, formatted: normalizeRawPlate(raw), normalized: normalizeRawPlate(raw).replace(/[\s\-]/g, ''), country: 'DE' };
+      await registerPlateSighting(plateObj, null);
+      inputEl.value = '';
+    });
+
+    document.getElementById('logSearchInput').addEventListener('input', renderFilteredLogs);
+    document.getElementById('btnExportAllCsv').addEventListener('click', exportAllSightingsCsv);
+    document.getElementById('btnExportAllCsv2').addEventListener('click', exportAllSightingsCsv);
+    document.getElementById('btnExportDailyCsv').addEventListener('click', exportDailyOverviewCsv);
+    document.getElementById('btnExportDailyCsv2').addEventListener('click', exportDailyOverviewCsv);
+    document.getElementById('btnExportJsonBackup').addEventListener('click', exportJsonBackup);
+
+    document.getElementById('btnCopySummary').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(document.getElementById('dailySummaryText').textContent);
+        alert('Tageszusammenfassung kopiert.');
+      } catch (e) {
+        alert('Kopieren fehlgeschlagen.');
+      }
+    });
+
+    document.getElementById('btnClearLogs').addEventListener('click', async () => {
+      if (confirm('Alle Sichtungen unwiderruflich löschen?')) {
+        await dbClear('sightings');
+        await refreshDataCaches();
+      }
+    });
+
+    document.getElementById('btnClearAllData').addEventListener('click', async () => {
+      if (confirm('WARNUNG: Alle Sichtungen UND alle Firmenfahrzeuge unwiderruflich löschen?')) {
+        await dbClear('sightings');
+        await dbClear('fleet');
+        await refreshDataCaches();
+      }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (isScanning) {
+          shouldResumeOnVisible = true;
+          stopCamera(false);
+        }
+      } else if (shouldResumeOnVisible) {
+        shouldResumeOnVisible = false;
+        startCamera(document.getElementById('cameraSelect').value || null);
+      }
+    });
+
+    (async function bootstrap() {
+      const isLocalhost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+      if (window.location.protocol !== 'https:' && !isLocalhost) {
+        document.getElementById('httpsWarningBanner').style.display = 'block';
+      }
+      syncSettingsUI();
+      await initDatabase();
+      await refreshDataCaches();
+      initOcrEngine();
+    })();
+  </script>
+</body>
+</html>
